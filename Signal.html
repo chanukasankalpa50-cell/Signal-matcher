@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Signal Matcher Pro - Ultimate Edition</title>
+    <style>
+        :root { --neon: #00ffcc; --bg: #050505; --red: #ff3333; --gold: #ffcc00; }
+        body { background: var(--bg); color: var(--neon); font-family: 'Segoe UI', sans-serif; text-align: center; margin: 0; padding: 0; overflow: hidden; touch-action: none; }
+        
+        /* Overlays */
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg); z-index: 1000; display: flex; justify-content: center; align-items: center; }
+        .box { background: #111; padding: 25px; border: 2px solid var(--neon); border-radius: 15px; max-width: 400px; width: 85%; box-shadow: 0 0 30px rgba(0, 255, 204, 0.2); }
+        
+        input[type=text] { width: 85%; padding: 12px; margin: 15px 0; background: #000; border: 1px solid var(--neon); color: #fff; text-align: center; border-radius: 5px; font-size: 18px; outline: none; }
+        .btn { padding: 12px 35px; font-size: 18px; background: var(--neon); color: #000; border: none; font-weight: bold; border-radius: 5px; cursor: pointer; transition: 0.3s; }
+        .btn:hover { transform: scale(1.05); box-shadow: 0 0 15px var(--neon); }
+
+        /* Leaderboard Table */
+        .lb-container { margin-top: 20px; border-top: 1px solid #333; padding-top: 15px; }
+        table { width: 100%; color: #ccc; font-size: 13px; border-collapse: collapse; }
+        th { color: var(--neon); padding-bottom: 8px; font-size: 11px; letter-spacing: 1px; }
+        td { padding: 6px; border-bottom: 1px solid #222; }
+
+        /* Game Elements */
+        #countdown { font-size: 100px; font-weight: bold; color: var(--neon); display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2000; text-shadow: 0 0 30px var(--neon); }
+        #game-interface { display: none; padding: 10px; }
+        canvas { background: #000; border: 2px solid #333; border-radius: 10px; width: 100%; max-width: 600px; margin: 0 auto; display: block; }
+        .score-board { font-size: 18px; margin-bottom: 10px; background: #111; padding: 5px 20px; border-radius: 50px; display: inline-block; border: 1px solid #333; }
+        
+        /* Controls */
+        .controls { max-width: 500px; margin: 15px auto; padding: 15px; background: #111; border-radius: 15px; border: 1px solid #222; }
+        input[type=range] { -webkit-appearance: none; width: 90%; height: 6px; background: #222; border-radius: 5px; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 25px; height: 25px; background: var(--neon); border-radius: 50%; cursor: pointer; box-shadow: 0 0 10px var(--neon); }
+        
+        .hidden { display: none !important; }
+        .match-flash { animation: flash 0.3s ease-out; }
+        @keyframes flash { 0% { box-shadow: inset 0 0 50px rgba(0, 255, 204, 0.5); } 100% { box-shadow: inset 0 0 0px rgba(0, 255, 204, 0); } }
+    </style>
+</head>
+<body>
+
+    <div id="countdown">3</div>
+
+    <div id="step-1" class="overlay">
+        <div class="box">
+            <h2 style="margin:0; letter-spacing:3px">SIGNAL MATCHER</h2>
+            <p style="color:#666; font-size:13px">Exhibition Challenge</p>
+            <input type="text" id="playerName" placeholder="ඔයාගේ නම ලියන්න" maxlength="12">
+            <button class="btn" onclick="goToStep2()">NEXT</button>
+            
+            <div class="lb-container">
+                <small style="color:#555">TOP 5 PLAYERS</small>
+                <table id="leaderboardTable"></table>
+            </div>
+        </div>
+    </div>
+
+    <div id="step-2" class="overlay hidden">
+        <div class="box">
+            <h2 style="color:var(--gold); margin:0">WIN CHOCOLATE! 🍫</h2>
+            <ul style="text-align:left; font-size:14px; color:#aaa; line-height:1.8; margin: 20px 0;">
+                <li>Sliders වලින් <span style="color:var(--neon)">Cyan Wave</span> එක <span style="color:var(--red)">Red Wave</span> එකට Match කරන්න.</li>
+                <li>ලකුණු වැඩි වෙද්දී Game එක අමාරු වේවි.</li>
+                <li>තත්පර 30 කින් ලකුණු <b style="color:#fff">10ක්</b> ගන්න.</li>
+            </ul>
+            <button class="btn" onclick="initAudio(); startCountdown();">I'M READY!</button>
+        </div>
+    </div>
+
+    <div id="game-interface">
+        <div class="score-board">
+            <span id="uName" style="color:var(--gold)"></span> | SCORE: <span id="score">0</span> | TIME: <span id="timer" style="color:var(--red)">30</span>s
+        </div>
+        <canvas id="signalCanvas"></canvas>
+        <div class="controls">
+            <div style="margin-bottom:15px"><small style="color:#555">FREQUENCY</small><br><input type="range" id="freqRange" min="0.01" max="0.2" step="0.001"></div>
+            <div><small style="color:#555">AMPLITUDE</small><br><input type="range" id="ampRange" min="10" max="100" step="1"></div>
+        </div>
+    </div>
+
+    <div id="result-screen" class="overlay hidden">
+        <div class="box">
+            <h2 id="res-title">GAME OVER</h2>
+            <h1 id="res-score" style="font-size:60px; margin:10px 0; color:#fff">0</h1>
+            <p id="res-msg" style="margin-bottom:25px"></p>
+            <button class="btn" onclick="location.reload()">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <script>
+        let pName = "", score = 0, timeLeft = 30, gameActive = false, offset = 0;
+        let targetFreq = 0.1, targetAmp = 70, audioCtx, tolerance = 0.012;
+        const canvas = document.getElementById('signalCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 600; canvas.height = 300;
+
+        function initAudio() { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+        function playSound(f, d) {
+            if(!audioCtx) return;
+            let osc = audioCtx.createOscillator(); let g = audioCtx.createGain();
+            osc.frequency.value = f; g.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + d);
+        }
+
+        function goToStep2() {
+            const input = document.getElementById('playerName');
+            if(input.value.trim() === "") { alert("කරුණාකර නම ඇතුළත් කරන්න!"); return; }
+            pName = input.value;
+            document.getElementById('step-1').classList.add('hidden');
+            document.getElementById('step-2').classList.remove('hidden');
+        }
+
+        function startCountdown() {
+            document.getElementById('step-2').classList.add('hidden');
+            const cd = document.getElementById('countdown');
+            cd.style.display = 'block';
+            let count = 3;
+            let itv = setInterval(() => {
+                playSound(400, 0.1);
+                count--;
+                cd.innerText = count > 0 ? count : "GO!";
+                if(count < 0) { clearInterval(itv); cd.style.display = 'none'; startGame(); }
+            }, 800);
+        }
+
+        function startGame() {
+            document.getElementById('game-interface').style.display = 'block';
+            document.getElementById('uName').innerText = pName;
+            gameActive = true;
+            let timerItv = setInterval(() => {
+                if(!gameActive) { clearInterval(timerItv); return; }
+                timeLeft--; document.getElementById('timer').innerText = timeLeft;
+                if(timeLeft <= 0) endGame();
+            }, 1000);
+            animate();
+        }
+
+        function endGame() {
+            gameActive = false;
+            playSound(200, 0.5);
+            saveScore(pName, score);
+            document.getElementById('game-interface').style.display = 'none';
+            document.getElementById('result-screen').classList.remove('hidden');
+            document.getElementById('res-score').innerText = score;
+            
+            if(score >= 10) {
+                document.getElementById('res-title').innerText = "CONGRATULATIONS!";
+                document.getElementById('res-msg').innerHTML = "නියමයි " + pName + "!<br>ඔයා Chocolate එකක් දිනුවා! 🍫";
+                confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+            } else {
+                document.getElementById('res-title').innerText = "TRY AGAIN";
+                document.getElementById('res-msg').innerHTML = "අයියෝ " + pName + ", තව පොඩ්ඩයි අඩු වුණේ.<br>Chocolate එක ගන්න ආයෙත් ට්‍රයි කරන්න! 😢";
+            }
+        }
+
+        function saveScore(n, s) {
+            let data = JSON.parse(localStorage.getItem('sigScores') || "[]");
+            data.push({n, s});
+            data.sort((a,b) => b.s - a.s);
+            localStorage.setItem('sigScores', JSON.stringify(data.slice(0, 5)));
+        }
+
+        function displayLB() {
+            let data = JSON.parse(localStorage.getItem('sigScores') || "[]");
+            let h = "<tr><th>RANK</th><th>NAME</th><th>SCORE</th></tr>";
+            if(data.length === 0) h += "<tr><td colspan='3'>No scores yet</td></tr>";
+            data.forEach((x, i) => h += `<tr><td>#${i+1}</td><td>${x.n}</td><td>${x.s}</td></tr>`);
+            document.getElementById('leaderboardTable').innerHTML = h;
+        }
+
+        function animate() {
+            if(!gameActive) return;
+            ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 600, 300);
+            ctx.strokeStyle = "#111"; ctx.beginPath();
+            for(let i=0; i<600; i+=40) { ctx.moveTo(i,0); ctx.lineTo(i,300); } ctx.stroke();
+            
+            ctx.strokeStyle = "rgba(255, 50, 50, 0.4)"; ctx.setLineDash([10, 5]); ctx.beginPath();
+            for(let x=0; x<600; x++) ctx.lineTo(x, 150 + Math.sin(x * targetFreq) * targetAmp); ctx.stroke();
+            
+            ctx.strokeStyle = "#00ffcc"; ctx.setLineDash([]); ctx.lineWidth = 4; ctx.beginPath();
+            let f = parseFloat(document.getElementById('freqRange').value), a = parseFloat(document.getElementById('ampRange').value);
+            for(let x=0; x<600; x++) ctx.lineTo(x, 150 + Math.sin(x * f + offset) * a); ctx.stroke();
+            
+            offset -= (score > 10 ? 0.3 : 0.15);
+            if(Math.abs(f - targetFreq) < tolerance && Math.abs(a - targetAmp) < 8) {
+                score++; document.getElementById('score').innerText = score;
+                canvas.classList.add('match-flash'); setTimeout(() => canvas.classList.remove('match-flash'), 300);
+                playSound(800, 0.1); targetFreq = Math.random() * 0.15 + 0.02; targetAmp = Math.random() * 80 + 15;
+            }
+            requestAnimationFrame(animate);
+        }
+
+        window.onload = displayLB;
+    </script>
+</body>
+</html>
